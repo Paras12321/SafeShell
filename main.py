@@ -16,10 +16,15 @@ Single command mode:
     python main.py "sudo rm -rf /etc"
 """
 
+import contextlib
+import getpass
+import io
 import os
+import shlex
+import shutil
+import subprocess
 import sys
-
-import semantic_fusion
+import textwrap
 
 # Ensure UTF-8 output encoding for Windows terminals
 if hasattr(sys.stdout, "reconfigure"):
@@ -36,6 +41,20 @@ COLOR_YELLOW = "\033[93m"
 COLOR_GREEN = "\033[92m"
 COLOR_CYAN = "\033[96m"
 COLOR_BLUE = "\033[94m"
+COLOR_DIM = "\033[2m"
+
+
+def _terminal_width() -> int:
+    """Keep the CLI report readable on both narrow and wide terminals."""
+    return max(64, min(shutil.get_terminal_size(fallback=(88, 24)).columns, 100))
+
+
+def _divider(char: str = "─") -> str:
+    return f"{COLOR_BLUE}{char * _terminal_width()}{COLOR_RESET}"
+
+
+def _label(name: str, value: str) -> str:
+    return f"  {COLOR_DIM}{name:<13}{COLOR_RESET}{value}"
 
 
 def format_risk(risk: str) -> str:
@@ -64,7 +83,7 @@ def format_action(action: str) -> str:
 
 
 def print_analysis(result: dict) -> None:
-    """Print structured visual report for analyzed command."""
+    """Print a compact, terminal-friendly safety result card."""
     cmd = result["raw_command"]
     risk = result["final_risk"]
     action = result["action"]
@@ -73,81 +92,176 @@ def print_analysis(result: dict) -> None:
     alternative = result["suggested_alternative"]
     matches = result["semantic_matches"]
 
-    print("\n" + "=" * 70)
-    print(f"{COLOR_BOLD}{COLOR_CYAN}  SAFESHELL COMMAND SAFETY ANALYSIS{COLOR_RESET}")
-    print("=" * 70)
-    print(f"  {COLOR_BOLD}Command:{COLOR_RESET}     {cmd}")
-    print(f"  {COLOR_BOLD}Risk Level:{COLOR_RESET}  {format_risk(risk)}")
-    print(f"  {COLOR_BOLD}Action:{COLOR_RESET}      {format_action(action)}")
-    print(f"  {COLOR_BOLD}Matched Rule:{COLOR_RESET}{rule}")
-    print(f"  {COLOR_BOLD}Verdict:{COLOR_RESET}     {explanation}")
-    print(f"  {COLOR_BOLD}Alternative:{COLOR_RESET} {alternative}")
+    wrap_width = max(40, _terminal_width() - 18)
+    print("\n" + _divider())
+    print(f"{COLOR_BOLD}{COLOR_CYAN}  SAFETY RESULT{COLOR_RESET}")
+    print(_label("Command", cmd))
+    print(_label("Risk", format_risk(risk)))
+    print(_label("Action", format_action(action)))
+    print(_label("Matched rule", rule))
+    print(f"\n  {COLOR_BOLD}Why{COLOR_RESET}")
+    for line in textwrap.wrap(explanation, width=wrap_width):
+        print(f"  {line}")
+    print(f"\n  {COLOR_BOLD}Safer option{COLOR_RESET}")
+    for line in textwrap.wrap(alternative, width=wrap_width):
+        print(f"  {line}")
 
     if matches:
-        print(f"\n  {COLOR_BOLD}Top Vector Concept Matches (FAISS):{COLOR_RESET}")
+        print(f"\n  {COLOR_DIM}Related command patterns{COLOR_RESET}")
         for idx, m in enumerate(matches[:3], 1):
-            print(f"   {idx}. {m['command']:<12s} (similarity: {m['similarity']:.4f}, risk: {m['known_risk']})")
-    print("=" * 70 + "\n")
+            print(f"  {idx}. {m['command']:<12s} similarity {m['similarity']:.2f}  risk {m['known_risk']}")
+    print(_divider())
+
+
+def print_banner() -> None:
+    print(f"{COLOR_BOLD}{COLOR_CYAN}")
+    print(_divider("═"))
+    print("  SAFESHELL  ·  COMMAND SAFETY WORKBENCH")
+    print(f"{COLOR_RESET}{COLOR_DIM}  Analyze and run commands with policy enforcement.{COLOR_RESET}")
+    print(f"{COLOR_DIM}  :help for controls · :quit to exit{COLOR_RESET}")
+    print(_divider("═"))
+
+
+def print_help() -> None:
+    print("\n" + _divider())
+    print(f"{COLOR_BOLD}  CONTROLS{COLOR_RESET}")
+    print("  :help       Show this help")
+    print("  :history    Show commands from this session")
+    print("  :clear      Clear the terminal")
+    print("  :quit       Exit SafeShell")
+    print("  Any other input is analyzed; allowed commands run through policy enforcement.")
+    print(_divider())
+
+
+def print_history(history: list[str]) -> None:
+    print("\n" + _divider())
+    print(f"{COLOR_BOLD}  SESSION HISTORY{COLOR_RESET}")
+    if not history:
+        print("  No commands entered yet.")
+    for index, command in enumerate(history[-12:], start=max(1, len(history) - 11)):
+        print(f"  {COLOR_DIM}{index:>2}{COLOR_RESET}  {command}")
+    print(_divider())
+
+
+def print_git_context(raw_command: str) -> None:
+    """Show concise Git context only when it is relevant to the user."""
+    try:
+        tokens = shlex.split(raw_command)
+    except ValueError:
+        tokens = []
+    is_git_command = "git" in tokens[:2]
+
+    try:
+        in_repo = subprocess.run(
+            ["git", "rev-parse", "--is-inside-work-tree"],
+            capture_output=True, text=True, timeout=2, check=False,
+        ).stdout.strip() == "true"
+    except (OSError, subprocess.TimeoutExpired):
+        in_repo = False
+
+    if not in_repo and not is_git_command:
+        return
+
+    print(f"\n  {COLOR_DIM}GIT CONTEXT{COLOR_RESET}")
+    if not in_repo:
+        print("  Not inside a Git repository.")
+        return
+
+    def git_output(*args: str) -> str:
+        try:
+            return subprocess.run(
+                ["git", *args], capture_output=True, text=True, timeout=2, check=False,
+            ).stdout.strip()
+        except (OSError, subprocess.TimeoutExpired):
+            return ""
+
+    branch = git_output("branch", "--show-current") or "detached HEAD"
+    status = git_output("status", "--short")
+    print(f"  Branch       {branch}")
+    print(f"  Working tree {'clean' if not status else 'has changes'}")
+
+
+def assess_for_terminal(raw_command: str) -> dict:
+    """Run backend analysis without exposing model/context diagnostics to users."""
+    from SafeShell.src.execution.executor import assess_command
+
+    # Model loading, Hugging Face notices, and context collector diagnostics
+    # are operational details. The terminal UI renders only its own result.
+    try:
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            return assess_command(
+                raw_command,
+                os.environ.get("SAFESHELL_ROLE", "developer"),
+                getpass.getuser(),
+            )
+    except Exception:
+        return {
+            "status": "error",
+            "message": "The analysis engine is unavailable. Install the project dependencies and try again.",
+        }
 
 
 def interactive_loop():
     """Run interactive REPL loop for evaluating commands."""
-    print(f"{COLOR_BOLD}{COLOR_CYAN}")
-    print("======================================================================")
-    print("                      SAFESHELL INTERACTIVE CLI                       ")
-    print("   Type any Linux command to analyze risk level & safer alternatives. ")
-    print("   Type 'exit', 'quit', or press Ctrl+C to stop.                     ")
-    print("======================================================================")
-    print(f"{COLOR_RESET}")
+    print_banner()
+    history: list[str] = []
 
     while True:
         try:
-            cmd = input(f"{COLOR_BOLD}SafeShell > {COLOR_RESET}").strip()
+            cmd = input(f"{COLOR_BOLD}{COLOR_CYAN}SafeShell{COLOR_RESET} {COLOR_DIM}ready{COLOR_RESET} › ").strip()
             if not cmd:
                 continue
-            if cmd.lower() in ("exit", "quit", "q"):
-                print("Exiting SafeShell CLI. Stay safe!")
+            if cmd.lower() in ("exit", "quit", "q", ":quit"):
+                print(f"{COLOR_DIM}SafeShell closed.{COLOR_RESET}")
                 break
+            if cmd == ":help":
+                print_help()
+                continue
+            if cmd == ":history":
+                print_history(history)
+                continue
+            if cmd == ":clear":
+                print("\033[2J\033[H", end="")
+                print_banner()
+                continue
 
-            result = semantic_fusion.fuse(cmd)
-            print_analysis(result)
+            history.append(cmd)
+            assessment = assess_for_terminal(cmd)
+            if assessment["status"] == "error":
+                print(f"{COLOR_RED}Analysis failed:{COLOR_RESET} {assessment.get('message', 'Unknown error')}")
+                continue
+            print_analysis(assessment["analysis"])
+            print_git_context(cmd)
+            execute_cmd(assessment)
 
         except (KeyboardInterrupt, EOFError):
-            print("\nExiting SafeShell CLI. Stay safe!")
+            print(f"\n{COLOR_DIM}SafeShell closed.{COLOR_RESET}")
             break
 
 
-import shlex
-import subprocess
+def execute_cmd(assessment: dict) -> None:
+    """Execute the already assessed command without exposing policy internals."""
+    from SafeShell.src.execution.executor import execute_assessment, reject_assessment
 
-def execute_cmd(result: dict) -> None:
-    """Safely execute the command based on the SafeShell policy action."""
-    action = result["action"]
-    cmd = result["raw_command"]
-    
-    if action == "BLOCK":
-        print(f"{COLOR_BOLD}{COLOR_RED}SafeShell Policy: Command execution BLOCKED.{COLOR_RESET}")
+    result = execute_assessment(assessment)
+    if result["status"] == "confirmation_required":
+        confirmation = input(f"{COLOR_YELLOW}This command needs confirmation. Run it? (yes/no): {COLOR_RESET}")
+        if confirmation.strip().lower() != "yes":
+            reject_assessment(assessment)
+            print(f"{COLOR_DIM}Command cancelled.{COLOR_RESET}")
+            return
+        result = execute_assessment(assessment, approved=True)
+
+    if result["status"] == "executed":
+        print(f"\n{COLOR_DIM}COMMAND OUTPUT · exit code {result['returncode']}{COLOR_RESET}")
+        if result["stdout"]:
+            print(result["stdout"], end="" if result["stdout"].endswith("\n") else "\n")
+        if result["stderr"]:
+            print(f"{COLOR_YELLOW}stderr:{COLOR_RESET}")
+            print(result["stderr"], end="" if result["stderr"].endswith("\n") else "\n")
         return
-        
-    if action == "WARN":
-        try:
-            confirm = input(f"{COLOR_BOLD}{COLOR_YELLOW}Proceed with execution? (yes/no): {COLOR_RESET}").strip().lower()
-        except (KeyboardInterrupt, EOFError):
-            print("\nCancelled.")
-            return
-        if confirm != "yes":
-            print("Execution cancelled by user.")
-            return
-            
-    print(f"\n{COLOR_CYAN}SafeShell: Executing command...{COLOR_RESET}\n")
-    try:
-        # If shell chaining/redirection operators are present, execute via shell=True safely
-        if any(op in cmd for op in ("|", "&&", "||", ";", ">", "<")):
-            subprocess.run(cmd, shell=True)
-        else:
-            subprocess.run(shlex.split(cmd))
-    except Exception as e:
-        print(f"Execution failed: {e}")
+
+    print(f"{COLOR_RED}Command not run:{COLOR_RESET} {result.get('message', 'Blocked by safety policy.')}")
 
 
 def main():
@@ -160,10 +274,14 @@ def main():
         
     if args:
         raw_cmd = " ".join(args)
-        result = semantic_fusion.fuse(raw_cmd)
-        print_analysis(result)
+        assessment = assess_for_terminal(raw_cmd)
+        if assessment["status"] == "error":
+            print(f"{COLOR_RED}Analysis failed:{COLOR_RESET} {assessment.get('message', 'Unknown error')}")
+            return
+        print_analysis(assessment["analysis"])
+        print_git_context(raw_cmd)
         if execute_mode:
-            execute_cmd(result)
+            execute_cmd(assessment)
     else:
         interactive_loop()
 

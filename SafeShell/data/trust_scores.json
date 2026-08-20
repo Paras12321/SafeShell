@@ -1,0 +1,148 @@
+{
+  "default": {
+    "pwd||SYSTEM_PATH": {
+      "times_seen": 2,
+      "times_allowed": 2,
+      "times_rejected_or_blocked": 0,
+      "risk_values_seen": [
+        0.1,
+        0.1
+      ],
+      "last_seen": 1787223208.6557453,
+      "last_context": null
+    }
+  },
+  "paras": {
+    "pwd||SYSTEM_PATH": {
+      "times_seen": 2,
+      "times_allowed": 2,
+      "times_rejected_or_blocked": 0,
+      "risk_values_seen": [
+        0.1,
+        0.1
+      ],
+      "last_seen": 1787223911.6826818,
+      "last_context": null
+    },
+    "apt||PATH": {
+      "times_seen": 1,
+      "times_allowed": 1,
+      "times_rejected_or_blocked": 0,
+      "risk_values_seen": [
+        0.1
+      ],
+      "last_seen": 1787223584.506231,
+      "last_context": null
+    },
+    "git||SYSTEM_PATH": {
+      "times_seen": 1,
+      "times_allowed": 1,
+      "times_rejected_or_blocked": 0,
+      "risk_values_seen": [
+        0.1
+      ],
+      "last_seen": 1787223603.205153,
+      "last_context": null
+    },
+    "git||PATH": {
+      "times_seen": 1,
+      "times_allowed": 1,
+      "times_rejected_or_blocked": 0,
+      "risk_values_seen": [
+        0.1
+      ],
+      "last_seen": 1787223615.1355395,
+      "last_context": null
+    },
+    "nmcli||PATH": {
+      "times_seen": 1,
+      "times_allowed": 1,
+      "times_rejected_or_blocked": 0,
+      "risk_values_seen": [
+        0.1
+      ],
+      "last_seen": 1787223645.0573554,
+      "last_context": null
+    },
+    "mkdir||SYSTEM_PATH": {
+      "times_seen": 1,
+      "times_allowed": 1,
+      "times_rejected_or_blocked": 0,
+      "risk_values_seen": [
+        0.1
+      ],
+      "last_seen": 1787223980.7526278,
+      "last_context": null
+    },
+    "ls||SYSTEM_PATH": {
+      "times_seen": 1,
+      "times_allowed": 1,
+      "times_rejected_or_blocked": 0,
+      "risk_values_seen": [
+        0.1
+      ],
+      "last_seen": 1787224076.3483796,
+      "last_context": null
+    },
+    "printf||PATH": {
+      "times_seen": 1,
+      "times_allowed": 1,
+      "times_rejected_or_blocked": 0,
+      "risk_values_seen": [
+        0.1
+      ],
+      "last_seen": 1787224094.8543963,
+      "last_context": null
+    },
+    "mkdir|-p|PATH": {
+      "times_seen": 1,
+      "times_allowed": 1,
+      "times_rejected_or_blocked": 0,
+      "risk_values_seen": [
+        0.1
+      ],
+      "last_seen": 1787224132.881861,
+      "last_context": null
+    },
+    "touch||PATH": {
+      "times_seen": 1,
+      "times_allowed": 1,
+      "times_rejected_or_blocked": 0,
+      "risk_values_seen": [
+        0.1
+      ],
+      "last_seen": 1787224175.0162768,
+      "last_context": null
+    },
+    "echo||PATH": {
+      "times_seen": 1,
+      "times_allowed": 1,
+      "times_rejected_or_blocked": 0,
+      "risk_values_seen": [
+        0.1
+      ],
+      "last_seen": 1787224183.8039176,
+      "last_context": null
+    },
+    "rm||PATH": {
+      "times_seen": 1,
+      "times_allowed": 1,
+      "times_rejected_or_blocked": 0,
+      "risk_values_seen": [
+        0.1
+      ],
+      "last_seen": 1787224191.9161947,
+      "last_context": null
+    },
+    "rm|-f,-r,-rf|PATH": {
+      "times_seen": 1,
+      "times_allowed": 0,
+      "times_rejected_or_blocked": 1,
+      "risk_values_seen": [
+        0.75
+      ],
+      "last_seen": 1787224249.0285316,
+      "last_context": null
+    }
+  }
+}
