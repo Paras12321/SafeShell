@@ -14,14 +14,15 @@
   },
   "paras": {
     "pwd||SYSTEM_PATH": {
-      "times_seen": 2,
-      "times_allowed": 2,
+      "times_seen": 3,
+      "times_allowed": 3,
       "times_rejected_or_blocked": 0,
       "risk_values_seen": [
         0.1,
+        0.1,
         0.1
       ],
-      "last_seen": 1787223911.6826818,
+      "last_seen": 1787475993.8773854,
       "last_context": null
     },
     "apt||PATH": {
