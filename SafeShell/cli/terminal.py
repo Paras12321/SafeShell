@@ -1,9 +1,45 @@
+<<<<<<< HEAD
 """Polished Textual interface for SafeShell's policy-enforced executor."""
 
 from __future__ import annotations
 
 import getpass
 import os
+=======
+"""
+terminal.py
+
+SafeShell Textual TUI (Member 1).
+
+Collects a raw Bash command from the user, sends it to the Command
+Gateway, and displays the result: the normalized AST (from our
+Bashlex parser) and the real analysis result from
+semantic_fusion.fuse() (risk level, action, explanation, alternative,
+matched rule, semantic matches). Also runs the command (unless
+BLOCKed) and shows real output.
+
+This module contains NO parsing logic and NO risk/intent logic of its
+own -- it only calls CommandGateway.process() and renders whatever
+comes back.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+_SAFESHELL_ROOT = Path(__file__).resolve().parents[1]  # .../SafeShell
+_REPO_ROOT = _SAFESHELL_ROOT.parent
+
+for _p in (str(_REPO_ROOT), str(_SAFESHELL_ROOT)):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+import contextlib
+import io
+import shlex
+import subprocess
+>>>>>>> upstream/main
 from typing import Any, Dict
 
 from textual.app import App, ComposeResult
@@ -13,8 +49,25 @@ from textual.widgets import Button, Footer, Header, Input, RichLog, Static
 
 from src.execution.executor import assess_command, execute_assessment
 
+<<<<<<< HEAD
 _RISK_COLOR = {"low": "green", "medium": "yellow", "high": "red", "critical": "bold red"}
 _ACTION_COLOR = {"ALLOW": "green", "WARN": "yellow", "WARN_CONFIRM": "red", "BLOCK": "bold red"}
+=======
+
+_RISK_COLOR = {
+    "low": "green",
+    "medium": "yellow",
+    "high": "red",
+    "critical": "bold red",
+}
+
+_ACTION_COLOR = {
+    "ALLOW": "green",
+    "WARN": "yellow",
+    "WARN_CONFIRM": "red",
+    "BLOCK": "bold red",
+}
+>>>>>>> upstream/main
 
 
 class Panel(Vertical):
@@ -88,7 +141,50 @@ class HistoryPanel(Panel):
         self.show("\n".join(lines))
 
 
+class OutputPanel(Vertical):
+    """Shows real command output after execution (skipped if BLOCKed)."""
+
+    DEFAULT_CSS = """
+    OutputPanel {
+        border: round $success;
+        padding: 1 2;
+        height: auto;
+    }
+    """
+
+    def compose(self) -> ComposeResult:
+        yield Static("Output", classes="panel-title")
+        yield Static("Not executed.", id="output-body")
+
+    def show_output(self, stdout: str, stderr: str) -> None:
+        body = self.query_one("#output-body", Static)
+        text = stdout.strip() or "(no output)"
+        if stderr.strip():
+            text += f"\n[red]{stderr.strip()}[/red]"
+        body.update(text)
+
+    def show_blocked(self, reason: str) -> None:
+        body = self.query_one("#output-body", Static)
+        body.update(f"[bold red]NOT EXECUTED[/bold red] — {reason}")
+
+    def clear(self) -> None:
+        self.query_one("#output-body", Static).update("Not executed.")
+
+
 class StatusPanel(Static):
+<<<<<<< HEAD
+=======
+    """Displays READY / PARSING / ANALYZING / ERROR / GETTING READY."""
+
+    DEFAULT_CSS = """
+    StatusPanel {
+        padding: 0 2;
+        height: auto;
+        color: $text-muted;
+    }
+    """
+
+>>>>>>> upstream/main
     def set_status(self, status: str, detail: str = "") -> None:
         self.update(f"[bold]{status}[/bold]  {detail}".rstrip())
 
@@ -111,6 +207,7 @@ class SafeShellScreen(Screen):
         self.history_index: int | None = None
 
     def compose(self) -> ComposeResult:
+<<<<<<< HEAD
         yield Header(show_clock=True)
         with Vertical(id="workspace"):
             yield Static("SAFE COMMAND WORKBENCH", id="hero")
@@ -127,6 +224,18 @@ class SafeShellScreen(Screen):
             yield ParsedCommandPanel(id="parsed-panel")
             yield OutputPanel(id="output-panel")
             yield StatusPanel("READY  Enter a command to begin.", id="status-panel")
+=======
+        yield Header(show_clock=False)
+        with Vertical(id="input-area"):
+            yield Static("Enter Linux command:", classes="section-label")
+            yield Input(placeholder="e.g. sudo rm -rf /home/project", id="command-input")
+            yield Button("Analyze", id="analyze-button", variant="primary")
+            yield Button("Dry Run", id="dryrun-button", variant="warning")
+        yield ParsedCommandPanel(id="parsed-panel")
+        yield AnalysisPanel(id="analysis-panel")
+        yield OutputPanel(id="output-panel")
+        yield StatusPanel(id="status-panel")
+>>>>>>> upstream/main
         yield Footer()
 
     def on_mount(self) -> None:
@@ -135,6 +244,7 @@ class SafeShellScreen(Screen):
         self.query_one("#command-input", Input).focus()
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
+<<<<<<< HEAD
         actions = {
             "analyze-button": self._analyze,
             "execute-button": self._execute,
@@ -183,6 +293,22 @@ class SafeShellScreen(Screen):
         status = self.query_one("#status-panel", StatusPanel)
         execute_button = self.query_one("#execute-button", Button)
         role = os.environ.get("SAFESHELL_ROLE", "developer")
+=======
+        if event.button.id == "analyze-button":
+            self._run_analysis(dry_run=False)
+        elif event.button.id == "dryrun-button":
+            self._run_analysis(dry_run=True)
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        if event.input.id == "command-input":
+            self._run_analysis(dry_run=False)
+
+    def _run_analysis(self, dry_run: bool = False) -> None:
+        status = self.query_one("#status-panel", StatusPanel)
+        parsed_panel = self.query_one("#parsed-panel", ParsedCommandPanel)
+        analysis_panel = self.query_one("#analysis-panel", AnalysisPanel)
+        output_panel = self.query_one("#output-panel", OutputPanel)
+>>>>>>> upstream/main
         raw_command = self.query_one("#command-input", Input).value
         status.set_status("ANALYZING", "Checking command safety…")
         execute_button.disabled = True
@@ -191,11 +317,23 @@ class SafeShellScreen(Screen):
         self.history_index = None
         self.assessment = assess_command(raw_command, role, getpass.getuser())
 
+<<<<<<< HEAD
         if self.assessment["status"] == "error":
             self.query_one("#analysis-panel", AnalysisPanel).show(
                 f"[bold red]Unable to analyze[/bold red]\n{self.assessment.get('message', 'Invalid command')}"
             )
             status.set_status("ERROR", self.assessment.get("message", "Invalid command"))
+=======
+        status.set_status("PARSING")
+        analysis_panel.clear()
+        output_panel.clear()
+
+        result = self.gateway.process(raw_command)
+
+        if result["status"] == "error":
+            status.set_status("ERROR", result.get("message", ""))
+            parsed_panel.show_error(result.get("error_type", "error"), result.get("message", ""))
+>>>>>>> upstream/main
             return
 
         self.query_one("#analysis-panel", AnalysisPanel).show_analysis(self.assessment["analysis"])
@@ -212,6 +350,7 @@ class SafeShellScreen(Screen):
         button = self.query_one("#execute-button", Button)
         decision = self.assessment["decision"]
 
+<<<<<<< HEAD
         if decision["final_action"] == "CONFIRM" and not decision["skip_confirmation"] and not self.awaiting_confirmation:
             self.awaiting_confirmation = True
             button.label = "Confirm & run"
@@ -241,8 +380,32 @@ class SafeShellScreen(Screen):
 
 
 class SafeShellApp(App):
+=======
+        action = result["analysis"].get("action", "BLOCK")
+
+        if action == "BLOCK":
+            output_panel.show_blocked("Command blocked by risk analysis.")
+        elif dry_run:
+            output_panel.show_output(f"[DRY RUN] Would execute: {raw_command}", "")
+        else:
+            try:
+                run_result = subprocess.run(
+                    shlex.split(raw_command), capture_output=True, text=True, timeout=10
+                )
+                output_panel.show_output(run_result.stdout, run_result.stderr)
+            except Exception as exc:
+                output_panel.show_blocked(f"Execution error: {exc}")
+
+        status.set_status("READY", "Analysis complete")
+
+
+class SafeShellApp(App):
+    """SafeShell Terminal UI."""
+
+>>>>>>> upstream/main
     TITLE = "SafeShell"
     CSS = """
+<<<<<<< HEAD
     Screen { background: $surface; }
     #workspace { padding: 1 3; }
     #hero { color: $accent; text-style: bold; height: 1; }
@@ -261,10 +424,26 @@ class SafeShellApp(App):
     #output-log { height: 1fr; background: $panel; }
     .panel-title { text-style: bold; color: $text-muted; padding-bottom: 1; }
     #status-panel { margin-top: 1; padding: 0 1; color: $text-muted; }
+=======
+    #input-area { height: auto; padding: 1 2; border: round $accent; }
+    .section-label { color: $text-muted; padding-bottom: 1; }
+    #command-input { margin-bottom: 1; }
+    .panel-title { text-style: bold; padding-bottom: 1; }
+    #parsed-panel, #analysis-panel, #output-panel { margin: 1 2 0 2; }
+    #status-panel { margin: 1 2 1 2; }
+>>>>>>> upstream/main
     """
 
     def on_mount(self) -> None:
         self.push_screen(SafeShellScreen())
+        self.call_after_refresh(self._warm_up_backend)
+
+    def _warm_up_backend(self) -> None:
+        status = self.screen.query_one("#status-panel", StatusPanel)
+        status.set_status("GETTING READY", "loading models, one-time...")
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            CommandGateway().process("echo warmup")
+        status.set_status("READY")
 
 
 def run() -> None:
